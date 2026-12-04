@@ -115,6 +115,7 @@
   .badge.hl { background: var(--ink); color: #fff; border-color: var(--ink); }
   .badge.save { color: var(--ok); border-color: rgba(30,122,70,.4); background: var(--ok-soft); }
   .badge.club { color: #8a5300; border-color: rgba(138,83,0,.35); }
+  .badge.pack { color: #fff; background: #b45309; border-color: #b45309; font-size: 12px; padding: 3px 8px; }
   .badge.soon { color: var(--ice); border-color: rgba(15,108,154,.4); background: var(--ice-soft); }
 
   /* Vergleich: eine Zeile pro Händler */
@@ -553,6 +554,14 @@
     return named.map((k) => `<span class="badge${k === FLAVOR ? " hl" : ""}">${esc(flavorShort(k))}</span>`).join("") +
       (f.includes("*") ? '<span class="badge">versch. Sorten</span>' : "");
   }
+  // Angebot gilt nur im Mehrfachpack (z. B. nur im 10er-Pack reduziert): gut sichtbar markieren
+  function packOf(o) { return Math.max(o.packSize || 1, o.cans || 1); }
+  function packBadge(o) {
+    const n = packOf(o);
+    if (n < 2) return "";
+    const total = o.cans > 1 ? ` · ${eur.format(o.price)}` : "";
+    return `<span class="badge pack" title="Der Angebotspreis gilt nur beim Kauf von ${n} Dosen">Nur im ${n}er-Pack${total}</span>`;
+  }
   function validityBadge(o) {
     if (upcoming(o)) return `<span class="badge soon">ab ${dfmt.format(new Date(o.validFrom))}</span>`;
     return o.validTo ? `<span class="badge">bis ${dfmt.format(new Date(o.validTo))}</span>` : "";
@@ -595,12 +604,12 @@
         </div>`;
       }
       const save = Math.round((1 - o.perCan / UVP) * 100);
-      const meta = [validityText(o), o.loyalty && "nur mit App/Karte", o.cans > 1 && `${o.cans}er-Pack`, !exactFlavor(o) && "versch. Sorten"].filter(Boolean);
+      const meta = [validityText(o), o.loyalty && "nur mit App/Karte", !exactFlavor(o) && "versch. Sorten"].filter(Boolean);
       return `<div class="crow${r === top ? " top" : ""}">
         <div class="who">${esc(r.label)}</div>
         <div class="mid">
           <div class="bar" aria-hidden="true"><i style="width:${Math.max(4, Math.min(100, (o.perCan / UVP) * 100)).toFixed(1)}%"></i></div>
-          <div class="s"><span class="badge save">−${save} %</span><span>${esc(meta.join(" · "))}</span></div>
+          <div class="s">${packBadge(o)}<span class="badge save">−${save} %</span><span>${esc(meta.join(" · "))}</span></div>
         </div>
         <div class="pv"><div class="n">${eur.format(o.perCan)}</div><div class="was">statt ${eur.format(UVP)}</div></div>
       </div>`;
@@ -615,9 +624,9 @@
     if (top) {
       const o = top.offer;
       best.innerHTML = `
-        <div class="b-price"><div class="tag">Bester Preis pro Dose · Ultra White</div><div class="big">${num(o.perCan)}<small>€</small></div><div class="save">${Math.round((1 - o.perCan / UVP) * 100)} % unter UVP</div></div>
+        <div class="b-price"><div class="tag">Bester Preis pro Dose · Ultra White</div><div class="big">${num(o.perCan)}<small>€</small></div><div class="save">${Math.round((1 - o.perCan / UVP) * 100)} % unter UVP${packOf(o) > 1 ? ` · nur im ${packOf(o)}er-Pack` : ""}</div></div>
         <div class="b-info"><div class="who">${esc(top.label)}</div><div class="what">${esc(o.title)}</div>
-          <div class="badges">${flavorBadges(o)}${validityBadge(o)}${o.cans > 1 ? `<span class="badge">${o.cans}er für ${eur.format(o.price)}</span>` : ""}${o.loyalty ? '<span class="badge club">nur mit App/Karte</span>' : ""}</div></div>
+          <div class="badges">${packBadge(o)}${flavorBadges(o)}${validityBadge(o)}${o.loyalty ? '<span class="badge club">nur mit App/Karte</span>' : ""}</div></div>
         ${o.image ? `<img src="${esc(o.image)}" alt="" loading="lazy" onerror="this.remove()">` : ""}`;
       return;
     }
@@ -629,18 +638,17 @@
 
   function offerRow(o) {
     const save = o.oldPrice && o.oldPrice > o.price ? Math.round((1 - o.price / o.oldPrice) * 100) : 0;
-    const pack = o.cans > 1 ? `<span class="badge">${o.cans}er für ${eur.format(o.price)}</span>` : "";
     // alter Preis pro Dose (bei Packungen anteilig)
     const was = save ? `<div class="l was">statt <s>${eur.format(o.cans > 1 ? o.oldPrice / o.cans : o.oldPrice)}</s></div>` : "";
     const price = o.perCan != null
-      ? `<div class="v">${eur.format(o.perCan)}</div><div class="l">pro Dose<span class="pl">${o.perLitre ? " · " + eur.format(o.perLitre) + "/l" : ""}</span></div>${was}`
+      ? `<div class="v">${eur.format(o.perCan)}</div><div class="l">pro Dose${packOf(o) > 1 ? ` im ${packOf(o)}er` : ""}<span class="pl">${o.perLitre ? " · " + eur.format(o.perLitre) + "/l" : ""}</span></div>${was}`
       : `<div class="v">${eur.format(o.price)}</div><div class="l">kein Literpreis</div>`;
     return `<article class="row">
       <img src="${esc(o.image)}" alt="" loading="lazy" width="64" height="64" onerror="this.style.visibility='hidden'">
       <div class="info">
         <div class="retailer">${esc(o.retailer)}</div>
         <div class="desc">${esc(o.title)}</div>
-        <div class="badges">${flavorBadges(o)}${validityBadge(o)}${pack}${save ? `<span class="badge save">−${save} %</span>` : ""}${o.loyalty ? '<span class="badge club">App/Karte</span>' : ""}</div>
+        <div class="badges">${packBadge(o)}${flavorBadges(o)}${validityBadge(o)}${save ? `<span class="badge save">−${save} %</span>` : ""}${o.loyalty ? '<span class="badge club">App/Karte</span>' : ""}</div>
       </div>
       <div class="percan">${price}</div>
     </article>`;
