@@ -26,3 +26,21 @@ assert.equal(calls[1][1]["x-apikey"], "A");
 assert.match(calls[1][0], /zipCode=76137/);
 assert.equal(parseCanLitres("355 ml Dose"), 0.355); assert.equal(parseCanLitres("je 0,5-l-Dose"), 0.5); assert.equal(parseCanLitres("4 x 0,5 l"), 0.5);
 console.log("alle Tests ok", JSON.stringify(out[0]));
+
+// Mehrfachpack-Erkennung („nur im 10er-Pack reduziert“)
+import { parsePackSize, normalize } from "../api/offers.js";
+assert.equal(parsePackSize("nur im 10er-Pack"), 10);
+assert.equal(parsePackSize("10er Pack, je 0,5-l-Dose"), 10);
+assert.equal(parsePackSize("10 x 0,5 l"), 10);
+assert.equal(parsePackSize("12x500 ml"), 12);
+assert.equal(parsePackSize("beim Kauf von 10 Dosen je 0,99"), 10);
+assert.equal(parsePackSize("Tray mit 24"), 24);
+assert.equal(parsePackSize("je 0,5-l-Dose, Normalpreis 1,59"), null);
+assert.equal(parsePackSize("versch. Sorten, 0,5 l"), null);
+const tenPerCan = normalize({ id: 9, price: 0.99, referencePrice: 1.98, unit: { shortName: "l" }, description: "Beim Kauf von 10 Dosen, je 0,5-l-Dose", validityDates: [] });
+assert.equal(tenPerCan.cans, 1); assert.equal(tenPerCan.packSize, 10); assert.equal(tenPerCan.perCan, 0.99);
+const tenPack = normalize({ id: 10, price: 9.9, referencePrice: 1.98, unit: { shortName: "l" }, description: "10 x 0,5 l", validityDates: [] });
+assert.equal(tenPack.cans, 10); assert.equal(tenPack.packSize, 10);
+const single = normalize({ id: 11, price: 0.99, referencePrice: 1.98, unit: { shortName: "l" }, description: "je 0,5-l-Dose", validityDates: [] });
+assert.equal(single.packSize, 1);
+console.log("Pack-Tests ok");

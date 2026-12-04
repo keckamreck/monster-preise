@@ -49,6 +49,24 @@ export function parseCanLitres(text = "") {
   return null;
 }
 
+// Liest, ob das Angebot nur im Mehrfachpack gilt (z. B. "10er-Pack", "10 x 0,5 l", "beim Kauf von 10 Dosen").
+// Ergebnis: Anzahl Dosen (2–48) oder null.
+export function parsePackSize(text = "") {
+  const t = String(text).toLowerCase().replace(/,/g, ".");
+  const pats = [
+    /(?<![\d.])(\d{1,2})\s*-?\s*er(?:pack|\b)/, // 10er, 10-er-Pack, 10erpack
+    /(?<![\d.])(\d{1,2})\s*[x×]\s*(?:0\.\d{1,3}\s*-?\s*l\b|\d{3}\s*-?\s*ml)/, // 10 x 0,5 l, 12x500 ml
+    /(?<![\d.])(\d{1,2})\s*(?:dosen|stück|stk\b)/, // beim Kauf von 10 Dosen, Tray mit 12 Dosen
+    /(?:pack|packung|tray|kiste|karton|box)\s*(?:mit|à|a|zu)?\s*(\d{1,2})(?![\d.])/, // Tray mit 24
+  ];
+  for (const re of pats) {
+    const m = t.match(re);
+    const n = m && Number(m[1]);
+    if (n >= 2 && n <= 48) return n;
+  }
+  return null;
+}
+
 export function isMonster(o) {
   const hay = `${o?.brand?.name ?? ""} ${o?.product?.name ?? ""} ${o?.description ?? ""}`.toLowerCase();
   if (!hay.includes("monster")) return false;
@@ -141,6 +159,9 @@ export function normalize(o, now = new Date()) {
   const perCan = perLitre ? round2(perLitre * canL) : null;
   const packLitres = perLitre ? o.price / perLitre : null;
   const cans = packLitres ? Math.max(1, Math.round(packLitres / canL)) : null;
+  // Mindestmenge: aus dem Packungspreis berechnet oder im Text genannt ("nur im 10er-Pack")
+  const textPack = parsePackSize(`${o.product?.name ?? ""} ${o.description ?? ""}`);
+  const packSize = Math.max(cans || 1, textPack || 1);
   const dates = (o.validityDates || [])
     .map((d) => ({ from: d.from, to: d.to }))
     .sort((a, b) => new Date(a.from) - new Date(b.from));
@@ -161,6 +182,7 @@ export function normalize(o, now = new Date()) {
     perCan,
     canLitres: canL,
     cans,
+    packSize,
     loyalty: !!o.requiresLoyalityMembership || /plus[\s-]*app|mit (der )?app|payback|kundenkarte|lidl plus|k-card|kaufland card/i.test(o.description || ""),
     variant: detectVariant(o),
     flavors: detectFlavors(o),
